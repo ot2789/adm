@@ -237,11 +237,13 @@ jobs:
       - name: Write quality report summary
         run: |
           echo "## Quality Report" >> $GITHUB_STEP_SUMMARY
-          echo "| Vehicle | File | Status |" >> $GITHUB_STEP_SUMMARY
-          echo "|---------|------|--------|" >> $GITHUB_STEP_SUMMARY
-          echo "| Car | car.txt | ✅ Present |" >> $GITHUB_STEP_SUMMARY
-          echo "| Motorbike | motorbike.txt | ✅ Present |" >> $GITHUB_STEP_SUMMARY
-          echo "| Truck | truck.txt | ✅ Present |" >> $GITHUB_STEP_SUMMARY
+          echo "Run: #${{ github.run_number }} | Actor: ${{ github.actor }}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Vehicle | File | Status | Build Tag |" >> $GITHUB_STEP_SUMMARY
+          echo "|---------|------|--------|-----------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Car | car.txt | ✅ Present | ${{ needs.build_car.outputs.car_tag }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Motorbike | motorbike.txt | ✅ Present | - |" >> $GITHUB_STEP_SUMMARY
+          echo "| Truck | truck.txt | ✅ Present | - |" >> $GITHUB_STEP_SUMMARY
 
       - name: Print run metadata
         run: |
