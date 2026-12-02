@@ -23,6 +23,8 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    environment:
+      name: preview-${{ inputs.vehicle_name }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
