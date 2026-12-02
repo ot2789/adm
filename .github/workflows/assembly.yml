@@ -286,6 +286,7 @@ jobs:
     uses: ./.github/workflows/deploy-vehicle.yml
     with:
       vehicle_name: car
+      fail_vehicle: ${{ inputs.fail_vehicle }}
     secrets:
       DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
 
@@ -295,6 +296,7 @@ jobs:
     uses: ./.github/workflows/deploy-vehicle.yml
     with:
       vehicle_name: motorbike
+      fail_vehicle: ${{ inputs.fail_vehicle }}
     secrets:
       DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
 
@@ -304,5 +306,6 @@ jobs:
     uses: ./.github/workflows/deploy-vehicle.yml
     with:
       vehicle_name: truck
+      fail_vehicle: ${{ inputs.fail_vehicle }}
     secrets:
       DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
