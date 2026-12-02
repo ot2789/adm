@@ -271,6 +271,9 @@ jobs:
     if: github.ref_name == 'ex7'
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Download car artifact
         uses: actions/download-artifact@v7
         with:
@@ -305,6 +308,9 @@ jobs:
     if: github.ref_name == 'ex7'
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Download motorbike artifact
         uses: actions/download-artifact@v7
         with:
@@ -339,6 +345,9 @@ jobs:
     if: github.ref_name == 'ex7'
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Download truck artifact
         uses: actions/download-artifact@v7
         with:
