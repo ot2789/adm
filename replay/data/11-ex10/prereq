@@ -1,0 +1,1 @@
+Not automated beyond the robot specs yet; variables FLEET_NAME, ARTIFACT_RETENTION_DAYS, secret FLEET_TOKEN and the environments are set by hand.

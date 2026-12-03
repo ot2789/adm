@@ -1,0 +1,80 @@
+name: Deploy Vehicle
+
+on:
+  workflow_call:
+    inputs:
+      vehicle_name:
+        description: Name of the vehicle to deploy (car, motorbike, or truck)
+        type: string
+        required: true
+    secrets:
+      DEPLOY_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+  deployments: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Create deployment
+        id: create_deployment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          VEHICLE: ${{ inputs.vehicle_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          BODY=$(jq -n \
+            --arg ref "$SHA" \
+            --arg env "production-$VEHICLE" \
+            --arg desc "Deploy $VEHICLE from run #$RUN_NUMBER" \
+            '{ref: $ref, environment: $env, description: $desc,
+              auto_merge: false, required_contexts: []}')
+          echo "Request body:"
+          echo "$BODY"
+          RESPONSE=$(printf '%s' "$BODY" | gh api "repos/$REPO/deployments" \
+            --method POST --input - 2>&1) || true
+          echo "Response:"
+          echo "$RESPONSE"
+          DEPLOYMENT_ID=$(printf '%s' "$RESPONSE" | jq -r '.id // empty')
+          if [ -z "$DEPLOYMENT_ID" ]; then
+            echo "::error title=Deployment not created::No id in the API response"
+            exit 1
+          fi
+          echo "Deployment id: $DEPLOYMENT_ID"
+          echo "deployment_id=$DEPLOYMENT_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Download vehicle artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ inputs.vehicle_name }}-files
+          path: build/
+
+      - name: Authenticate deployment
+        uses: ./.github/actions/authenticate-deployment
+        with:
+          token: ${{ secrets.DEPLOY_TOKEN }}
+
+      - name: Deploy vehicle
+        run: |
+          echo "Deploying ${{ inputs.vehicle_name }} to production"
+          cat build/${{ inputs.vehicle_name }}.txt
+
+      - name: Upload failure artifact
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ inputs.vehicle_name }}-files-failure
+          path: build/${{ inputs.vehicle_name }}.txt
+          retention-days: 3
+
+      - name: Deployment complete
+        if: always()
+        run: echo "Deployment attempt complete for ${{ inputs.vehicle_name }}"

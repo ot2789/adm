@@ -1,0 +1,2 @@
+Repository secret DEPLOY_TOKEN = my-secret-token-123 and repository variable APP_VERSION = 1.0.0.
+The repository must be public (the health checks call raw.githubusercontent.com).
