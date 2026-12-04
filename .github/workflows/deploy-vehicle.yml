@@ -45,3 +45,22 @@ jobs:
       - name: Deployment complete
         if: always()
         run: echo "Deployment attempt complete for ${{ inputs.vehicle_name }}"
+
+      - name: Create deployment
+        id: create_deployment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          VEHICLE: ${{ inputs.vehicle_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          BODY=$(jq -n \
+            --arg ref "$SHA" \
+            --arg env "production-$VEHICLE" \
+            --arg desc "Deploy $VEHICLE from run #$RUN_NUMBER" \
+            '{ref: $ref, environment: $env, description: $desc,
+              required_contexts: ["ci/full-suite"]}')
+          echo "Request body:"
+          echo "$BODY"
+          printf '%s' "$BODY" | gh api "repos/$REPO/deployments" --method POST --input -
