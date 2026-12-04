@@ -12,6 +12,10 @@ concurrency:
 env:
   ASSEMBLY_PLANT: "Factory A"
 
+permissions:
+  contents: read
+  deployments: write
+
 jobs:
   start:
     runs-on: ubuntu-latest
