@@ -2,7 +2,7 @@ name: Vehicle Assembly
 
 on:
   push:
-    branches: [main]
+    branches: [main, ex8_redo]
   workflow_dispatch:
 
 concurrency:
