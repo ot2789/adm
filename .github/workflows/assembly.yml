@@ -4,6 +4,16 @@ on:
   push:
     branches: [main, ex8_redo]
   workflow_dispatch:
+      inputs:
+        fail_vehicle:
+          description: 'Which vehicle should fail its health check'
+          type: choice
+          options:
+            - none
+            - car
+            - motorbike
+            - truck
+          default: none
 
 concurrency:
   group: ${{ github.ref }}
