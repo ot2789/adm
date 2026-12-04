@@ -35,8 +35,9 @@ jobs:
             --arg ref "$SHA" \
             --arg env "production-$VEHICLE" \
             --arg desc "Deploy $VEHICLE from run #$RUN_NUMBER" \
+            --arg ctx "test_$VEHICLE" \
             '{ref: $ref, environment: $env, description: $desc,
-              auto_merge: false, required_contexts: []}')
+              auto_merge: false, required_contexts: [$ctx]}')
           echo "Request body:"
           echo "$BODY"
           RESPONSE=$(printf '%s' "$BODY" | gh api "repos/$REPO/deployments" \
