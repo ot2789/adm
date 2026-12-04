@@ -268,7 +268,7 @@ jobs:
 
   deploy_car:
     needs: test_car
-    if: github.ref_name == 'main'
+    if: github.ref_name == 'main' || github.ref_name == 'ex8_redo'
     uses: ./.github/workflows/deploy-vehicle.yml
     with:
       vehicle_name: car
@@ -277,7 +277,7 @@ jobs:
 
   deploy_motorbike:
     needs: test_motorbike
-    if: github.ref_name == 'main'
+    if: github.ref_name == 'main' || github.ref_name == 'ex8_redo'
     uses: ./.github/workflows/deploy-vehicle.yml
     with:
       vehicle_name: motorbike
@@ -286,7 +286,7 @@ jobs:
 
   deploy_truck:
     needs: test_truck
-    if: github.ref_name == 'main'
+    if: github.ref_name == 'main' || github.ref_name == 'ex8_redo'
     uses: ./.github/workflows/deploy-vehicle.yml
     with:
       vehicle_name: truck
