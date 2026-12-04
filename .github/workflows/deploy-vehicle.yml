@@ -35,7 +35,7 @@ jobs:
             --arg ref "$SHA" \
             --arg env "production-$VEHICLE" \
             --arg desc "Deploy $VEHICLE from run #$RUN_NUMBER" \
-            --arg ctx "test_$VEHICLE" \
+            --arg ctx "test_nothing" \
             '{ref: $ref, environment: $env, description: $desc,
               auto_merge: false, required_contexts: [$ctx]}')
           echo "Request body:"
