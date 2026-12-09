@@ -3,6 +3,7 @@
   "deployed": [
     "truck",
     "car",
-    "motorbike"
+    "motorbike",
+    "car"
   ]
 }
