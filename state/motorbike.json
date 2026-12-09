@@ -1,7 +1,7 @@
 {
   "vehicle": "motorbike",
-  "version": "v0",
+  "version": "v156",
   "previous_version": "v0",
-  "status": "idle",
-  "run": 0
+  "status": "deployed",
+  "run": 156
 }
