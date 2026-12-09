@@ -86,6 +86,9 @@ jobs:
           echo "state file sha  : $STATE_SHA"
           echo "prod pointer at : $PREV_SHA"
           echo "::endgroup::"
+          INDEX=$(gh api "repos/$REPO/contents/state/_index.json?ref=deploy-state")
+          echo "index_sha=$(printf '%s' "$INDEX" | jq -r '.sha')" >> "$GITHUB_OUTPUT"
+          printf '%s' "$INDEX" | jq -r '.content' | base64 -d > index.json
 
           jq -n \
             --arg vehicle "$VEHICLE" \
@@ -186,6 +189,25 @@ jobs:
           name: ${{ inputs.vehicle_name }}-files-failure
           path: build/${{ inputs.vehicle_name }}.txt
           retention-days: 3
+
+      - name: Add this vehicle to the shared index
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          VEHICLE: ${{ inputs.vehicle_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+          INDEX_SHA: ${{ steps.journal.outputs.index_sha }}
+        run: |
+          NEW_INDEX=$(jq --arg v "$VEHICLE" --argjson run "$RUN_NUMBER" \
+            '.last_run = $run | .deployed += [$v]' index.json | base64 -w0)
+
+          jq -n \
+            --arg message "index: add $VEHICLE (run #$RUN_NUMBER)" \
+            --arg content "$NEW_INDEX" \
+            --arg sha "$INDEX_SHA" \
+            '{message: $message, content: $content, sha: $sha, branch: "deploy-state"}' \
+            | gh api "repos/$REPO/contents/state/_index.json" --method PUT --input - \
+                --jq '.commit.sha'
 
       - name: Deployment complete
         if: always()
