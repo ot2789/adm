@@ -68,6 +68,39 @@ jobs:
             | gh api "repos/$REPO/deployments/$DEPLOYMENT_ID/statuses" \
                 --method POST --input - --jq '.state'
 
+      - name: Open the deployment journal
+        id: journal
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          VEHICLE: ${{ inputs.vehicle_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+          SHA: ${{ github.sha }}
+        run: |
+          echo "::group::Reading current state of $VEHICLE"
+          CURRENT=$(gh api "repos/$REPO/contents/state/$VEHICLE.json?ref=deploy-state")
+          STATE_SHA=$(printf '%s' "$CURRENT" | jq -r '.sha')
+          PREV_VERSION=$(printf '%s' "$CURRENT" | jq -r '.content' | base64 -d | jq -r '.version')
+          PREV_SHA=$(gh api "repos/$REPO/git/ref/heads/prod-$VEHICLE" --jq '.object.sha')
+          echo "current version : $PREV_VERSION"
+          echo "state file sha  : $STATE_SHA"
+          echo "prod pointer at : $PREV_SHA"
+          echo "::endgroup::"
+
+          jq -n \
+            --arg vehicle "$VEHICLE" \
+            --arg prev_version "$PREV_VERSION" \
+            --arg new_version "v$RUN_NUMBER" \
+            --arg prev_sha "$PREV_SHA" \
+            --arg new_sha "$SHA" \
+            '{vehicle: $vehicle, previous_version: $prev_version, new_version: $new_version,
+              previous_sha: $prev_sha, new_sha: $new_sha, status: "in_progress"}' \
+            > "journal-$VEHICLE.json"
+
+          echo "state_sha=$STATE_SHA" >> "$GITHUB_OUTPUT"
+          echo "prev_version=$PREV_VERSION" >> "$GITHUB_OUTPUT"
+          echo "prev_sha=$PREV_SHA" >> "$GITHUB_OUTPUT"
+
       - name: Download vehicle artifact
         uses: actions/download-artifact@v7
         with:
@@ -113,6 +146,39 @@ jobs:
           echo "::error title=Deployment unhealthy::$VEHICLE failed all 3 health checks"
           exit 1
 
+      - name: Record the deployment in the state branch
+        id: state
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          VEHICLE: ${{ inputs.vehicle_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+          SHA: ${{ github.sha }}
+          STATE_SHA: ${{ steps.journal.outputs.state_sha }}
+          PREV_VERSION: ${{ steps.journal.outputs.prev_version }}
+        run: |
+          NEW_CONTENT=$(jq -n \
+            --arg vehicle "$VEHICLE" \
+            --arg version "v$RUN_NUMBER" \
+            --arg previous "$PREV_VERSION" \
+            --argjson run "$RUN_NUMBER" \
+            '{vehicle: $vehicle, version: $version, previous_version: $previous,
+              status: "deployed", run: $run}' | base64 -w0)
+
+          STATE_COMMIT=$(jq -n \
+            --arg message "deploy: $VEHICLE $PREV_VERSION -> v$RUN_NUMBER (run #$RUN_NUMBER)" \
+            --arg content "$NEW_CONTENT" \
+            --arg sha "$STATE_SHA" \
+            '{message: $message, content: $content, sha: $sha, branch: "deploy-state"}' \
+            | gh api "repos/$REPO/contents/state/$VEHICLE.json" --method PUT --input - \
+                --jq '.commit.sha')
+          echo "state commit: $STATE_COMMIT"
+          echo "state_commit=$STATE_COMMIT" >> "$GITHUB_OUTPUT"
+
+          jq '.status = "deployed"' "journal-$VEHICLE.json" > tmp.json
+          mv tmp.json "journal-$VEHICLE.json"
+          echo "Journal closed for $VEHICLE"
+
       - name: Upload failure artifact
         if: failure()
         uses: actions/upload-artifact@v6
@@ -152,3 +218,11 @@ jobs:
             '{state: "failure", log_url: $log, description: "Rollout failed"}' \
             | gh api "repos/$REPO/deployments/$DEPLOYMENT_ID/statuses" \
                 --method POST --input - --jq '.state'
+
+      - name: Upload the deployment journal
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: journal-${{ inputs.vehicle_name }}
+          path: journal-${{ inputs.vehicle_name }}.json
+          retention-days: 3
