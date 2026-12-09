@@ -412,3 +412,82 @@ jobs:
             '{ref: $ref, sha: $sha}' \
             | gh api "repos/$REPO/git/refs" --method POST --input - --jq '.ref'
           echo "::notice title=Release created::release/v$RUN_NUMBER is now the good known state"
+
+  rollback:
+    needs: [deploy_car, deploy_motorbike, deploy_truck]
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      deployments: write
+    steps:
+      - name: Download all journals
+        uses: actions/download-artifact@v7
+        with:
+          pattern: journal-*
+          merge-multiple: true
+          path: journals/
+
+      - name: Show what the journals say
+        run: |
+          echo "::group::Journals collected from this run"
+          for f in journals/*.json; do
+            echo "--- $f"
+            cat "$f"
+          done
+          echo "::endgroup::"
+
+      - name: Roll back everything that was deployed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          ROLLED_BACK=""
+          UNTOUCHED=""
+
+          for f in journals/*.json; do
+            VEHICLE=$(jq -r '.vehicle' "$f")
+            STATUS=$(jq -r '.status' "$f")
+            PREV_VERSION=$(jq -r '.previous_version' "$f")
+            PREV_SHA=$(jq -r '.previous_sha' "$f")
+
+            if [ "$STATUS" != "deployed" ]; then
+              echo "$VEHICLE: journal says '$STATUS', nothing to undo"
+              UNTOUCHED="$UNTOUCHED $VEHICLE"
+              continue
+            fi
+
+            echo "::group::Rolling back $VEHICLE to $PREV_VERSION"
+
+            CURRENT=$(gh api "repos/$REPO/contents/state/$VEHICLE.json?ref=deploy-state")
+            FRESH_SHA=$(printf '%s' "$CURRENT" | jq -r '.sha')
+            RESTORED=$(printf '%s' "$CURRENT" | jq -r '.content' | base64 -d \
+              | jq --arg v "$PREV_VERSION" '.version = $v | .status = "rolled_back"' | base64 -w0)
+
+            jq -n \
+              --arg message "rollback: $VEHICLE back to $PREV_VERSION (run #$RUN_NUMBER)" \
+              --arg content "$RESTORED" \
+              --arg sha "$FRESH_SHA" \
+              '{message: $message, content: $content, sha: $sha, branch: "deploy-state"}' \
+              | gh api "repos/$REPO/contents/state/$VEHICLE.json" --method PUT --input - \
+                  --jq '.commit.sha'
+
+            jq -n --arg sha "$PREV_SHA" '{sha: $sha}' \
+              | gh api "repos/$REPO/git/refs/heads/prod-$VEHICLE" --method PATCH --input - \
+                  --jq '.object.sha'
+
+            ROLLED_BACK="$ROLLED_BACK $VEHICLE"
+            echo "::endgroup::"
+          done
+
+          {
+            echo "## Rollback report"
+            echo ""
+            echo "| Vehicle | Action |"
+            echo "|---------|--------|"
+            for v in $ROLLED_BACK; do echo "| $v | rolled back |"; done
+            for v in $UNTOUCHED; do echo "| $v | left alone, never deployed |"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "::error title=Rollback executed::Rolled back:$ROLLED_BACK"
