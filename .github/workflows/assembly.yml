@@ -473,7 +473,7 @@ jobs:
               | gh api "repos/$REPO/contents/state/$VEHICLE.json" --method PUT --input - \
                   --jq '.commit.sha'
 
-            jq -n --arg sha "$PREV_SHA" '{sha: $sha}' \
+            jq -n --arg sha "$PREV_SHA" '{sha: $sha, force: true}' \
               | gh api "repos/$REPO/git/refs/heads/prod-$VEHICLE" --method PATCH --input - \
                   --jq '.object.sha'
 
