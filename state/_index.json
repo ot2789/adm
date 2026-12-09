@@ -1,5 +1,5 @@
 {
-  "last_run": 159,
+  "last_run": 160,
   "deployed": [
     "truck",
     "car",
@@ -8,6 +8,7 @@
     "truck",
     "truck",
     "motorbike",
-    "car"
+    "car",
+    "motorbike"
   ]
 }
