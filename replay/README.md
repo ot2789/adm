@@ -23,12 +23,12 @@ Each step shows the commit message and the notes: what to expect on GitHub, and 
 
 ## Steps that are not a commit on main
 
-Exercise 7 creates a second branch, **feature2/ex7**, after Part 1 and again at the end. It is pushed together with main (p). The notes tell you to start the workflow on it with Run workflow.
+Exercise 7 creates a second branch, **feature2/ex7**, after Part 1 and again at the end. Exercise 9 creates **deploy-state** and **prod-car / prod-motorbike / prod-truck** in its second step (the exercise makes them by hand). They are pushed together with main (p), which also resets them to the starting state on GitHub. Branches `release/v...` made by the Exercise 9 workflow on GitHub are not removed: delete them on the Branches page before a replay.
 
 ## Secrets and variables
 
-The script cannot set them. Before an exercise that needs one (4, 5, 7, 8) it prints what to create in Settings -> Secrets and variables -> Actions.
+The script cannot set them. Before an exercise that needs one (4, 5, 7, 8, 9, 10) it prints what to create in Settings -> Secrets and variables -> Actions.
 
 ## Updating the steps
 
-The steps live in `replay/data/`, one folder per exercise and one per step: `msg` (commit message), `notes.md`, `files/` (the files of that commit), `kind` (`commit` or `branch`). `tools/build_data.py` rebuilds all of it from the exercise branches (`ex1` ... `ex10`) and adds a commit on `base`. Edit a `notes.md` and commit on `base` to change what is shown.
+The steps live in `replay/data/`, one folder per exercise and one per step: `msg` (commit message), `notes.md`, `files/` (the files of that commit), `kind` (`commit` or `branch`). `tools/build_data.py` rebuilds all of it from the exercise branches (`ex0` ... `ex10`) and adds a commit on `base`. Edit a `notes.md` and commit on `base` to change what is shown.

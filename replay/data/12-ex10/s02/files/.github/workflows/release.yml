@@ -1,0 +1,94 @@
+name: Fleet Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Environment to release to
+        type: choice
+        options: [staging, production]
+        default: staging
+      release_version:
+        description: Release tag
+        type: string
+        default: v1.0.0
+      dry_run:
+        description: Plan only - do not touch the environment
+        type: boolean
+        default: true
+      fail_robot:
+        description: Robot whose health check should fail
+        type: choice
+        options: [none, scout, lifter, welder]
+        default: none
+  push:
+    branches: [main]
+    paths:
+      - 'robots/**'
+      - '.github/**'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  deployments: write
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      robots: ${{ steps.robots.outputs.robots }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      target: ${{ steps.resolve.outputs.target }}
+      dry_run: ${{ steps.resolve.outputs.dry_run }}
+      fail_robot: ${{ steps.resolve.outputs.fail_robot }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: List the robots
+        id: robots
+        run: |
+          ROBOTS=$(ls robots/*.spec | xargs -n1 basename | sed 's/\.spec$//' | jq -R . | jq -sc .)
+          echo "robots: $ROBOTS"
+          echo "robots=$ROBOTS" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve the inputs (a push has none)
+        id: resolve
+        env:
+          IN_TARGET: ${{ inputs.target }}
+          IN_TAG: ${{ inputs.release_version }}
+          IN_DRY_RUN: ${{ inputs.dry_run }}
+          IN_FAIL_ROBOT: ${{ inputs.fail_robot }}
+        run: |
+          {
+            echo "target=${IN_TARGET:-staging}"
+            echo "tag=${IN_TAG:-v0.0.0-${GITHUB_RUN_NUMBER}}"
+            echo "dry_run=${IN_DRY_RUN:-true}"
+            echo "fail_robot=${IN_FAIL_ROBOT:-none}"
+          } | tee -a "$GITHUB_OUTPUT"
+
+      - name: Write the plan summary
+        env:
+          FLEET_NAME: ${{ vars.FLEET_NAME }}
+          ROBOTS: ${{ steps.robots.outputs.robots }}
+          TARGET: ${{ steps.resolve.outputs.target }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+          DRY_RUN: ${{ steps.resolve.outputs.dry_run }}
+          FAIL_ROBOT: ${{ steps.resolve.outputs.fail_robot }}
+        run: |
+          {
+            echo "# $FLEET_NAME - release plan"
+            echo ""
+            echo "| Setting | Value |"
+            echo "|---------|-------|"
+            echo "| Event | $GITHUB_EVENT_NAME |"
+            echo "| Branch | $GITHUB_REF_NAME |"
+            echo "| Robots | $ROBOTS |"
+            echo "| Target | $TARGET |"
+            echo "| Release tag | $TAG |"
+            echo "| Dry run | $DRY_RUN |"
+            echo "| Failing robot | $FAIL_ROBOT |"
+          } >> "$GITHUB_STEP_SUMMARY"

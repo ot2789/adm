@@ -1,0 +1,5 @@
+Set by hand in Settings (nothing here is automated):
+  Variables: FLEET_NAME = Northline Robotics, ARTIFACT_RETENTION_DAYS = 2
+  Secret:    FLEET_TOKEN = repo-level-token
+  Environments: staging (nothing else) and production, with the environment secret FLEET_TOKEN = production-only-token-much-longer
+The repository must be public (the health check fetches a raw file).

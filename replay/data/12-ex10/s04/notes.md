@@ -1,0 +1,3 @@
+**What this is:** the composite action `fleet-auth`, the reusable workflow `deploy-robot.yml`, and in `release.yml` the three deploy jobs, `notify` and `release_report`.
+**Expect:** a green run on the defaults (staging, dry run): three `deploy_<robot> / deploy` jobs saying `Token accepted (16 characters)` and "Dry run - the environment staging was not touched"; `notify` red (`chat.invalid` does not exist) and the run still green; the report table shows job result `success` and reported result `skipped` for each robot.
+- **What to point out:** skipped and success are different things, which is why the table has two columns. `notify` has `continue-on-error: true`, so it cannot fail the release.

@@ -20,6 +20,7 @@ def ref(b):
     raise SystemExit("no branch " + b)
 
 EXERCISES = [  # label, branch, title
+ ("0", "ex0", "Exercise 0 - The Warm-Up"),
  ("1", "ex1", "Exercise 1 - Jobs, Steps, and Artifacts"),
  ("2", "ex2", "Exercise 2 - Container Jobs, continue-on-error, and Step Summaries"),
  ("3", "ex3", "Exercise 3 - Triggers, Inputs, and Concurrency"),
@@ -29,23 +30,25 @@ EXERCISES = [  # label, branch, title
  ("6", "ex6", "Exercise 6 - Step Outputs, Job Outputs & Contexts"),
  ("7", "ex7", "Exercise 7 - Conditions, Matrix & Reusable Workflows"),
  ("8", "ex8", "Exercise 8 - Deploying Through the API - Environments, Live Status, Monitoring"),
- ("9", "ex9", "Exercise 9 - Rollback, State, Idempotency (homework, in progress)"),
- ("10", "ex10", "Exercise 10 - Capstone, Release From Scratch (homework, in progress)"),
+ ("9", "ex9", "Exercise 9 - Rollback, State, Idempotency (homework)"),
+ ("10", "ex10", "Exercise 10 - Capstone, Release From Scratch (homework)"),
 ]
 PREREQ = {
+ "0": "The repository should be public or have Actions enabled; nothing else is needed.",
  "4": "Optional: the repository secret ACTIONS_STEP_DEBUG (value true) shows the extra debug lines in Step 1; set it to false or delete it afterwards.",
  "5": "Repository secret DEPLOY_TOKEN = my-secret-token-123 (Settings -> Secrets and variables -> Actions).\nRepository variable APP_VERSION = 1.0.0 (Variables tab); Step 2 reads it, set it back to 1.0.0 before replaying.",
  "7": "Repository secret DEPLOY_TOKEN = my-secret-token-123 (exactly this value, a later part counts its characters).",
  "8": "Repository secret DEPLOY_TOKEN = my-secret-token-123 and repository variable APP_VERSION = 1.0.0.\nThe repository must be public (the health checks call raw.githubusercontent.com).",
- "9": "Repository secret DEPLOY_TOKEN and variable APP_VERSION as in Exercise 8. The branches deploy-state and prod-car/motorbike/prod-truck and the state files are not automated yet.",
- "10": "Not automated beyond the robot specs yet; variables FLEET_NAME, ARTIFACT_RETENTION_DAYS, secret FLEET_TOKEN and the environments are set by hand.",
+ "9": "Repository secret DEPLOY_TOKEN = my-secret-token-123 and repository variable APP_VERSION = 1.0.0, as in Exercise 8; the repository must be public.\nThe branches deploy-state and prod-car/prod-motorbike/prod-truck are created by the second step. Branches release/v... that the workflow creates on GitHub are not removed by the replay: delete them on the Branches page before a replay.",
+ "10": "Set by hand in Settings (nothing here is automated):\n  Variables: FLEET_NAME = Northline Robotics, ARTIFACT_RETENTION_DAYS = 2\n  Secret:    FLEET_TOKEN = repo-level-token\n  Environments: staging (nothing else) and production, with the environment secret FLEET_TOKEN = production-only-token-much-longer\nThe repository must be public (the health check fetches a raw file).",
 }
 DEFAULT_NOTES = {"0": "Starting point of the exercise. The first run starts on this push."}
 def norm_msg(s):
     s = re.sub(r" \(restart\)", "", s); s = re.sub(r" \(trigger on ex\d+\)", "", s); return s
 def norm_file(data):
     t = data.decode("utf-8")
-    t = re.sub(r"branches: \[ex\d+(_1)?\]", "branches: [main]", t)
+    t = re.sub(r"branches: \[ex\d+(_1)?(, main)?\]", "branches: [main]", t)
+    t = re.sub(r"github\.ref_name == 'ex\d+(_1)?' \|\| github\.ref_name == 'main'", "github.ref_name == 'main'", t)
     t = re.sub(r"github\.ref_name == 'ex\d+(_1)?'", "github.ref_name == 'main'", t)
     return t.encode("utf-8")
 
@@ -76,10 +79,11 @@ for n, (label, br, title) in enumerate(EXERCISES, 1):
             if st[0] == "D": dele.append(p)
             else: files[p] = norm_file(git("show", c + ":" + p, text=False))
         note = notes.get(subj, "")
-        if not note and label == "9": note = "Homework starter: action + deploy-vehicle + assembly. More steps will be added after we go through Exercise 9."
-        if not note and label == "10": note = "Robot specs (A1). More steps will be added after we go through Exercise 10."
         steps.append(("commit", norm_msg(subj), files, dele, note, ""))
         parent = c
+    if label == "9":   # branches that the exercise creates by hand (Parts 0b-0d)
+        sf = {"state/" + f: git("show", ref("deploy-state") + ":state/" + f, text=False) for f in ["_index.json", "car.json", "motorbike.json", "truck.json"]}
+        steps.insert(1, ("branch", "ex9 state: deploy-state and the prod-* pointer branches", sf, [], notes.get("ex9 state branches", ""), "deploy-state prod-car prod-motorbike prod-truck"))
     if label == "7":   # second-branch demonstrations (feature2/ex7), after "part 1" and at the end
         spec = ("branch", "ex7 part 1: feature2/ex7 with vehicles/spec.txt", {"vehicles/spec.txt": b"spec\n"}, [],
                 "This step makes a second branch, feature2/ex7, from main and adds vehicles/spec.txt to it (main stays as it is). Push it, then wait a minute: NO new run, because the trigger lists only main.\nThen Actions -> Vehicle Assembly -> Run workflow -> branch feature2/ex7 -> Run workflow. Expect a green run with the three deploys grey (skipped): the `if:` skipped them on purpose, so grey is right here.", "feature2/ex7")

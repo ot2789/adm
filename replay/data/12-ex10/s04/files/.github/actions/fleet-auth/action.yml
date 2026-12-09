@@ -1,0 +1,32 @@
+name: Fleet authentication
+description: Checks the token of a robot deployment without ever printing it
+
+inputs:
+  token:
+    description: Token used to authenticate against the fleet
+    required: true
+  robot:
+    description: Robot that is being deployed
+    required: true
+
+outputs:
+  session_id:
+    description: Session identifier (robot and run number)
+    value: ${{ steps.auth.outputs.session_id }}
+
+runs:
+  using: composite
+  steps:
+    - name: Authenticate ${{ inputs.robot }}
+      id: auth
+      shell: bash
+      env:
+        TOKEN: ${{ inputs.token }}
+        ROBOT: ${{ inputs.robot }}
+      run: |
+        if [ -z "$TOKEN" ]; then
+          echo "::error title=No token::The token for $ROBOT is empty"
+          exit 1
+        fi
+        echo "Token accepted (${#TOKEN} characters)"
+        echo "session_id=$ROBOT-$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"

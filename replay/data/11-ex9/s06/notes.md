@@ -1,0 +1,3 @@
+**What changed:** both writes (`Add this vehicle to the shared index` and `Record the deployment in the state branch`) loop up to five times: re-read the file for a fresh `sha`, write, and on a 409 warn, sleep and try again.
+**Expect:** run `none`. All green and all three vehicles in `state/_index.json`. A job that lost the race shows a yellow `Index conflict` / `State write conflict` warning; no warning is fine too.
+- **What to point out:** the retry works because each attempt re-reads before it writes; retrying with the old `sha` would fail five times. The 409 is a feature: it refuses a write that would overwrite someone else's change. Part 2c in the task (one extra job writes the index once) is the way to avoid the race altogether.

@@ -1,0 +1,2 @@
+Repository secret DEPLOY_TOKEN = my-secret-token-123 and repository variable APP_VERSION = 1.0.0, as in Exercise 8; the repository must be public.
+The branches deploy-state and prod-car/prod-motorbike/prod-truck are created by the second step. Branches release/v... that the workflow creates on GitHub are not removed by the replay: delete them on the Branches page before a replay.

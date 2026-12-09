@@ -1,0 +1,125 @@
+name: Deploy robot
+
+on:
+  workflow_call:
+    inputs:
+      robot:
+        description: Robot to deploy
+        type: string
+        required: true
+      environment:
+        description: Environment to deploy to
+        type: string
+        required: true
+      release_tag:
+        description: Release tag
+        type: string
+        required: true
+      dry_run:
+        description: "'true' = plan only"
+        type: string
+        required: true
+      fail_robot:
+        description: Robot whose health check should fail
+        type: string
+        required: true
+    secrets:
+      FLEET_TOKEN:
+        required: true
+    outputs:
+      result:
+        description: deployed, skipped or failed
+        value: ${{ jobs.deploy.outputs.result }}
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    outputs:
+      result: ${{ steps.final.outputs.result }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate
+        id: auth
+        uses: ./.github/actions/fleet-auth
+        with:
+          token: ${{ secrets.FLEET_TOKEN }}
+          robot: ${{ inputs.robot }}
+
+      - name: Download the build
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ inputs.robot }}-build
+          path: build
+
+      - name: Deploy and health check
+        id: deploy
+        if: inputs.dry_run != 'true'
+        env:
+          ROBOT: ${{ inputs.robot }}
+          TARGET: ${{ inputs.environment }}
+          TAG: ${{ inputs.release_tag }}
+          FAIL_ROBOT: ${{ inputs.fail_robot }}
+          SESSION: ${{ steps.auth.outputs.session_id }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          echo "Deploying $ROBOT $TAG to $TARGET (session $SESSION)"
+          SPEC="$ROBOT"
+          if [ "$FAIL_ROBOT" = "$ROBOT" ]; then
+            SPEC="$ROBOT-missing"
+          fi
+          URL="https://raw.githubusercontent.com/$REPO/$BRANCH/robots/$SPEC.spec"
+          echo "Health check: $URL"
+          curl --fail --silent --show-error "$URL" --output /dev/null
+          echo "Health check passed"
+
+      - name: Dry run - nothing touched
+        if: inputs.dry_run == 'true'
+        run: echo "Dry run - the environment ${{ inputs.environment }} was not touched"
+
+      - name: Report the result
+        id: final
+        if: always()
+        env:
+          DEPLOY_OUTCOME: ${{ steps.deploy.outcome }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          if [ "$JOB_STATUS" != "success" ]; then
+            RESULT=failed
+          elif [ "$DEPLOY_OUTCOME" = "skipped" ]; then
+            RESULT=skipped
+          else
+            RESULT=deployed
+          fi
+          echo "result: $RESULT"
+          echo "result=$RESULT" >> "$GITHUB_OUTPUT"
+
+      - name: Collect diagnostics
+        if: failure()
+        env:
+          ROBOT: ${{ inputs.robot }}
+          TARGET: ${{ inputs.environment }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          mkdir -p diagnostics
+          {
+            echo "robot: $ROBOT"
+            echo "environment: $TARGET"
+            echo "release: $TAG"
+            echo "run: $GITHUB_RUN_NUMBER"
+            date -u
+          } > "diagnostics/$ROBOT.txt"
+
+      - name: Upload the diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ inputs.robot }}-diagnostics
+          path: diagnostics/
+          retention-days: 2

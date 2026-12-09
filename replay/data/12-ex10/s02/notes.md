@@ -1,0 +1,3 @@
+**What this is:** `release.yml` with the manual form (target, release version, dry run, fail robot), the push trigger with `paths:`, concurrency, permissions, and the `plan` job.
+**Expect:** a run starts (a push touched `.github/**`); only `plan` runs, green. The run summary starts with the fleet name; robots `["lifter","scout","welder"]`, target `staging`, dry run `true`, failing robot `none`. The Run workflow form shows two dropdowns, a text box and a ticked checkbox.
+- **What to point out:** no robot name is written in the YAML (the list comes from the files). A push has no form, so `plan` supplies defaults.

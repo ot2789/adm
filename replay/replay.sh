@@ -63,9 +63,9 @@ make_commit() {
 apply_step() {
   local d; d=$(sd "$1")
   if [ "$(cat "$d/kind")" = "branch" ]; then
-    local b c; b=$(cat "$d/branch")
+    local b c; 
     if [ -d "$d/files" ] && [ -n "$(ls -A "$d/files")" ]; then c=$(make_commit "$d" "$2") || return 1; else c=$2; fi
-    git update-ref "refs/heads/$b" "$c" || return 1
+    for b in $(cat "$d/branch"); do git update-ref "refs/heads/$b" "$c" || return 1; done
     echo "$2"
   else
     make_commit "$d" "$2"
@@ -75,8 +75,10 @@ apply_step() {
 register_side() {   # remember side branches made by step $1 (apply_step runs in a subshell)
   local d; d=$(sd "$1")
   if [ "$(cat "$d/kind")" = "branch" ]; then
-    local b; b=$(cat "$d/branch")
-    case " $SIDE " in *" $b "*) ;; *) SIDE="$SIDE $b";; esac
+    local b
+    for b in $(cat "$d/branch"); do
+      case " $SIDE " in *" $b "*) ;; *) SIDE="$SIDE $b";; esac
+    done
   fi
 }
 drop_side() {
@@ -110,7 +112,7 @@ show_step() {
   echo
   echo "${B}$(title "$EX")${Z}"
   echo "${B}Position $POS of $total${Z}  $( [ "$POS" = "$total" ] && echo '(last)')   $( [ "$PUSHED" = 1 ] && echo "${G}[pushed]${Z}" || echo "${Y}[not pushed yet]${Z}")"
-  if [ "$(cat "$d/kind")" = "branch" ]; then echo "Side branch: $(cat "$d/branch")   (main is unchanged by this step)"; fi
+  if [ "$(cat "$d/kind")" = "branch" ]; then echo "Side branch(es): $(tr '\n' ' ' < "$d/branch")  (main is unchanged by this step)"; fi
   echo "Commit: $(cat "$d/msg")"
   echo "------------------------------------------------------------"
   sed 's/\*\*//g' "$d/notes.md"
