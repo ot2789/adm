@@ -168,14 +168,33 @@ jobs:
             '{vehicle: $vehicle, version: $version, previous_version: $previous,
               status: "deployed", run: $run}' | base64 -w0)
 
-          STATE_COMMIT=$(jq -n \
-            --arg message "deploy: $VEHICLE $PREV_VERSION -> v$RUN_NUMBER (run #$RUN_NUMBER)" \
-            --arg content "$NEW_CONTENT" \
-            --arg sha "$STATE_SHA" \
-            '{message: $message, content: $content, sha: $sha, branch: "deploy-state"}' \
-            | gh api "repos/$REPO/contents/state/$VEHICLE.json" --method PUT --input - \
-                --jq '.commit.sha')
-          echo "state commit: $STATE_COMMIT"
+          STATE_COMMIT=""
+          for attempt in 1 2 3 4 5; do
+            echo "::group::State write attempt $attempt"
+            FRESH_SHA=$(gh api "repos/$REPO/contents/state/$VEHICLE.json?ref=deploy-state" --jq '.sha')
+
+            if STATE_COMMIT=$(jq -n \
+                 --arg message "deploy: $VEHICLE $PREV_VERSION -> v$RUN_NUMBER (run #$RUN_NUMBER)" \
+                 --arg content "$NEW_CONTENT" \
+                 --arg sha "$FRESH_SHA" \
+                 '{message: $message, content: $content, sha: $sha, branch: "deploy-state"}' \
+                 | gh api "repos/$REPO/contents/state/$VEHICLE.json" --method PUT --input - \
+                     --jq '.commit.sha'); then
+              echo "state commit: $STATE_COMMIT"
+              echo "::endgroup::"
+              break
+            fi
+
+            STATE_COMMIT=""
+            echo "::warning title=State write conflict::$VEHICLE lost attempt $attempt, re-reading"
+            echo "::endgroup::"
+            sleep $((attempt * 2))
+          done
+
+          if [ -z "$STATE_COMMIT" ]; then
+            echo "::error title=State write failed::$VEHICLE could not record its state"
+            exit 1
+          fi
           echo "state_commit=$STATE_COMMIT" >> "$GITHUB_OUTPUT"
 
           jq '.status = "deployed"' "journal-$VEHICLE.json" > tmp.json
@@ -198,16 +217,33 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
           INDEX_SHA: ${{ steps.journal.outputs.index_sha }}
         run: |
-          NEW_INDEX=$(jq --arg v "$VEHICLE" --argjson run "$RUN_NUMBER" \
-            '.last_run = $run | .deployed += [$v]' index.json | base64 -w0)
+          for attempt in 1 2 3 4 5; do
+            echo "::group::Index update attempt $attempt"
+            CURRENT=$(gh api "repos/$REPO/contents/state/_index.json?ref=deploy-state")
+            FRESH_SHA=$(printf '%s' "$CURRENT" | jq -r '.sha')
+            printf '%s' "$CURRENT" | jq -r '.content' | base64 -d > fresh_index.json
 
-          jq -n \
-            --arg message "index: add $VEHICLE (run #$RUN_NUMBER)" \
-            --arg content "$NEW_INDEX" \
-            --arg sha "$INDEX_SHA" \
-            '{message: $message, content: $content, sha: $sha, branch: "deploy-state"}' \
-            | gh api "repos/$REPO/contents/state/_index.json" --method PUT --input - \
-                --jq '.commit.sha'
+            NEW_INDEX=$(jq --arg v "$VEHICLE" --argjson run "$RUN_NUMBER" \
+              '.last_run = $run | .deployed += [$v]' fresh_index.json | base64 -w0)
+
+            if jq -n \
+                 --arg message "index: add $VEHICLE (run #$RUN_NUMBER)" \
+                 --arg content "$NEW_INDEX" \
+                 --arg sha "$FRESH_SHA" \
+                 '{message: $message, content: $content, sha: $sha, branch: "deploy-state"}' \
+                 | gh api "repos/$REPO/contents/state/_index.json" --method PUT --input - \
+                     --jq '.commit.sha'; then
+              echo "Index updated on attempt $attempt"
+              echo "::endgroup::"
+              exit 0
+            fi
+
+            echo "::warning title=Index conflict::Attempt $attempt lost the race, re-reading"
+            echo "::endgroup::"
+            sleep $((attempt * 2))
+          done
+          echo "::error title=Index update failed::Could not update the index after 5 attempts"
+          exit 1
 
       - name: Deployment complete
         if: always()
