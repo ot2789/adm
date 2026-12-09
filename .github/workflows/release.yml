@@ -150,3 +150,86 @@ jobs:
               exit 1
             fi
           done
+
+  deploy_scout:
+    needs: [plan, test]
+    uses: ./.github/workflows/deploy-robot.yml
+    with:
+      robot: scout
+      environment: ${{ needs.plan.outputs.target }}
+      release_tag: ${{ needs.plan.outputs.tag }}
+      dry_run: ${{ needs.plan.outputs.dry_run }}
+      fail_robot: ${{ needs.plan.outputs.fail_robot }}
+    secrets:
+      FLEET_TOKEN: ${{ secrets.FLEET_TOKEN }}
+
+  deploy_lifter:
+    needs: [plan, test]
+    uses: ./.github/workflows/deploy-robot.yml
+    with:
+      robot: lifter
+      environment: ${{ needs.plan.outputs.target }}
+      release_tag: ${{ needs.plan.outputs.tag }}
+      dry_run: ${{ needs.plan.outputs.dry_run }}
+      fail_robot: ${{ needs.plan.outputs.fail_robot }}
+    secrets:
+      FLEET_TOKEN: ${{ secrets.FLEET_TOKEN }}
+
+  deploy_welder:
+    needs: [plan, test]
+    uses: ./.github/workflows/deploy-robot.yml
+    with:
+      robot: welder
+      environment: ${{ needs.plan.outputs.target }}
+      release_tag: ${{ needs.plan.outputs.tag }}
+      dry_run: ${{ needs.plan.outputs.dry_run }}
+      fail_robot: ${{ needs.plan.outputs.fail_robot }}
+    secrets:
+      FLEET_TOKEN: ${{ secrets.FLEET_TOKEN }}
+
+  notify:
+    needs: [deploy_scout, deploy_lifter, deploy_welder]
+    if: always()
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tell the chat channel
+        run: curl --fail --silent --show-error https://chat.invalid/hook --data "release finished"
+
+  release_report:
+    needs: [plan, deploy_scout, deploy_lifter, deploy_welder]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Release report
+        env:
+          TARGET: ${{ needs.plan.outputs.target }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          SCOUT_JOB: ${{ needs.deploy_scout.result }}
+          SCOUT_RESULT: ${{ needs.deploy_scout.outputs.result }}
+          LIFTER_JOB: ${{ needs.deploy_lifter.result }}
+          LIFTER_RESULT: ${{ needs.deploy_lifter.outputs.result }}
+          WELDER_JOB: ${{ needs.deploy_welder.result }}
+          WELDER_RESULT: ${{ needs.deploy_welder.outputs.result }}
+        run: |
+          FAILED=""
+          {
+            echo "## Release $TAG to $TARGET"
+            echo ""
+            echo "| Robot | Job result | Reported result |"
+            echo "|-------|------------|-----------------|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for ROBOT in scout lifter welder; do
+            UP=$(echo "$ROBOT" | tr a-z A-Z)
+            JOB_VAR="${UP}_JOB"; RES_VAR="${UP}_RESULT"
+            JOB="${!JOB_VAR}"; RES="${!RES_VAR:-none}"
+            echo "| $ROBOT | $JOB | $RES |" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$JOB" = "failure" ] || [ "$RES" = "failed" ]; then
+              FAILED="$FAILED $ROBOT"
+            fi
+          done
+          if [ -n "$FAILED" ]; then
+            echo "::error title=Release failed::Failed robots:$FAILED"
+            exit 1
+          fi
+          echo "Release report: no failures"
