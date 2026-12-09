@@ -393,3 +393,22 @@ jobs:
           if [ "$CAR" = "failure" ] || [ "$MOTORBIKE" = "failure" ] || [ "$TRUCK" = "failure" ]; then
             echo "::error title=Partial rollout::At least one vehicle failed to deploy while others succeeded"
           fi
+
+  promote:
+    needs: [deploy_car, deploy_motorbike, deploy_truck]
+    if: success()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Tag this commit as a release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          jq -n --arg ref "refs/heads/release/v$RUN_NUMBER" --arg sha "$SHA" \
+            '{ref: $ref, sha: $sha}' \
+            | gh api "repos/$REPO/git/refs" --method POST --input - --jq '.ref'
+          echo "::notice title=Release created::release/v$RUN_NUMBER is now the good known state"

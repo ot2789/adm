@@ -249,6 +249,18 @@ jobs:
         if: always()
         run: echo "Deployment attempt complete for ${{ inputs.vehicle_name }}"
 
+      - name: Move the production pointer
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          VEHICLE: ${{ inputs.vehicle_name }}
+          STATE_COMMIT: ${{ steps.state.outputs.state_commit }}
+        run: |
+          jq -n --arg sha "$STATE_COMMIT" '{sha: $sha}' \
+            | gh api "repos/$REPO/git/refs/heads/prod-$VEHICLE" --method PATCH --input - \
+                --jq '.object.sha'
+          echo "prod-$VEHICLE now points at $STATE_COMMIT"
+
       - name: Mark deployment successful
         if: success()
         env:
