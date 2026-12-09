@@ -92,3 +92,61 @@ jobs:
             echo "| Dry run | $DRY_RUN |"
             echo "| Failing robot | $FAIL_ROBOT |"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        robot: ${{ fromJSON(needs.plan.outputs.robots) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build ${{ matrix.robot }}
+        env:
+          ROBOT: ${{ matrix.robot }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          mkdir -p build
+          {
+            echo "robot: $ROBOT"
+            echo "release: $TAG"
+            cat "robots/$ROBOT.spec"
+          } > "build/$ROBOT.built"
+          cat "build/$ROBOT.built"
+
+      - name: Upload the build
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.robot }}-build
+          path: build/${{ matrix.robot }}.built
+          retention-days: ${{ vars.ARTIFACT_RETENTION_DAYS }}
+
+  test:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        robot: ${{ fromJSON(needs.plan.outputs.robots) }}
+    steps:
+      - name: Download the build
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ matrix.robot }}-build
+          path: build
+
+      - name: Check the build of ${{ matrix.robot }}
+        env:
+          ROBOT: ${{ matrix.robot }}
+        run: |
+          FILE="build/$ROBOT.built"
+          test -f "$FILE" || { echo "::error title=Missing build::$FILE not found"; exit 1; }
+          for KEY in robot release payload; do
+            if grep -q "^$KEY:" "$FILE"; then
+              echo "ok: $KEY"
+            else
+              echo "::error title=Bad build::$FILE has no '$KEY:' line"
+              exit 1
+            fi
+          done
